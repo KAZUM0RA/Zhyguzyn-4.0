@@ -77,6 +77,9 @@ class EntryViewModel(
         private set
     var fullTank by mutableStateOf(false)
         private set
+    /** Заправка з порожнього бака: перед нею пального не було зовсім. */
+    var fromEmpty by mutableStateOf(false)
+        private set
     var date: LocalDate by mutableStateOf(LocalDate.now())
         private set
     var odometerError by mutableStateOf<Pair<InputError, Double?>?>(null)
@@ -105,6 +108,7 @@ class EntryViewModel(
                     odometer = Format.editable(refuel.odometerKm)
                     liters = Format.editable(refuel.liters)
                     fullTank = refuel.fullTank
+                    fromEmpty = refuel.fromEmpty
                     date = refuel.date
                 }
                 loading = false
@@ -134,6 +138,10 @@ class EntryViewModel(
 
     fun onFullTankChange(value: Boolean) {
         fullTank = value
+    }
+
+    fun onFromEmptyChange(value: Boolean) {
+        fromEmpty = value
     }
 
     fun onDateChange(value: LocalDate) {
@@ -167,6 +175,7 @@ class EntryViewModel(
                             odometerKm = result.odometerKm,
                             liters = result.liters,
                             fullTank = fullTank,
+                            fromEmpty = fromEmpty,
                         ),
                     )
                     finished = true
@@ -278,23 +287,18 @@ private fun EntryForm(viewModel: EntryViewModel, modifier: Modifier, onPickDate:
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { viewModel.onFullTankChange(!viewModel.fullTank) }
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.entry_full_tank), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.entry_full_tank_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(checked = viewModel.fullTank, onCheckedChange = viewModel::onFullTankChange)
-        }
+        SwitchRow(
+            title = stringResource(R.string.entry_full_tank),
+            hint = stringResource(R.string.entry_full_tank_hint),
+            checked = viewModel.fullTank,
+            onCheckedChange = viewModel::onFullTankChange,
+        )
+        SwitchRow(
+            title = stringResource(R.string.entry_from_empty),
+            hint = stringResource(R.string.entry_from_empty_hint),
+            checked = viewModel.fromEmpty,
+            onCheckedChange = viewModel::onFromEmptyChange,
+        )
 
         Box {
             OutlinedTextField(
@@ -322,6 +326,27 @@ private fun EntryForm(viewModel: EntryViewModel, modifier: Modifier, onPickDate:
         ) {
             Text(stringResource(R.string.save))
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, hint: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

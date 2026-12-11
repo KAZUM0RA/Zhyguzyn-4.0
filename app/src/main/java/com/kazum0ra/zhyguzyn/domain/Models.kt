@@ -9,7 +9,22 @@ data class Refuel(
     val odometerKm: Double,
     val liters: Double,
     val fullTank: Boolean,
+    /**
+     * Заправка з порожнього бака: перед нею пального не було зовсім
+     * (машина заглохла або ви доїхали «до нуля»). Залишок після неї точно відомий —
+     * це залиті літри, тож від неї теж можна точно рахувати витрату.
+     */
+    val fromEmpty: Boolean = false,
 )
+
+/** Як визначати середню витрату. */
+enum class ConsumptionMode {
+    /** Автоматично із заправок (а норма з налаштувань — лише поки даних замало). */
+    AUTO,
+
+    /** Завжди використовувати задану в налаштуваннях норму витрати. */
+    MANUAL,
+}
 
 /** Налаштування бака та лічильника пробігу. */
 data class TankSettings(
@@ -25,6 +40,8 @@ data class TankSettings(
      * 0 — не задано.
      */
     val manualConsumption: Double = 0.0,
+    /** Рахувати витрату автоматично чи завжди брати [manualConsumption]. */
+    val consumptionMode: ConsumptionMode = ConsumptionMode.AUTO,
 ) {
     val hasRollover: Boolean get() = odometerRolloverKm > 0.0
 
@@ -33,12 +50,16 @@ data class TankSettings(
     }
 }
 
-/** Інтервал «від повного бака до повного бака». */
+/**
+ * Точний інтервал між двома заправками, після яких рівень у баку відомий:
+ * «до повного» (бак = об'єм) або «з порожнього бака» (бак = залиті літри).
+ */
 data class ConsumptionInterval(
-    /** Заправка до повного, якою завершується інтервал. */
+    /** Заправка (до повного або з порожнього бака), якою завершується інтервал. */
     val endRefuelId: Long,
     /** Пройдено км (з урахуванням обнулення лічильника). */
     val distanceKm: Double,
+    /** Спалено пального за інтервал, л. */
     val liters: Double,
 ) {
     val litersPer100Km: Double get() = liters / distanceKm * 100.0
@@ -46,14 +67,17 @@ data class ConsumptionInterval(
 
 /** Звідки взято середню витрату. */
 enum class ConsumptionSource {
-    /** Точний метод «від повного бака до повного бака». */
+    /** Точний метод: між заправками до повного та/або з порожнього бака. */
     FULL_TO_FULL,
 
     /** Приблизно: усі залиті літри (крім першої заправки) / весь пробіг. */
     ALL_REFUELS,
 
-    /** Норма витрати з налаштувань. */
+    /** Норма витрати з налаштувань (поки даних із заправок замало). */
     MANUAL,
+
+    /** Задана вручну норма — обрано в налаштуваннях замість автоматичного розрахунку. */
+    FIXED,
 }
 
 /** Результат розрахунку за всіма заправками. */
@@ -75,6 +99,11 @@ data class FuelStats(
     val averageConsumption: Double?,
     /** Яким способом отримано [averageConsumption]; null — якщо її немає. */
     val consumptionSource: ConsumptionSource?,
+    /**
+     * Витрата, розрахована за заправками (точні інтервали або приблизно за всіма),
+     * незалежно від обраного режиму. null — даних замало.
+     */
+    val measuredConsumption: Double? = null,
     /** Залишок одразу після останньої заправки, л; null — неможливо оцінити. */
     val fuelAfterLastRefuel: Double?,
 ) {

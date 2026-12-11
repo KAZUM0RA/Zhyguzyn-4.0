@@ -7,6 +7,10 @@ package com.kazum0ra.zhyguzyn.domain
  * проїхано D км і за цей час (включно з другою повною заправкою) залито L літрів,
  * то витрата = L / D × 100.
  *
+ * Те саме працює і з заправкою «з порожнього бака»: перед нею в баку 0 л, тож усе,
+ * що було в баку після попередньої відомої точки (повний бак або попередній «порожній»)
+ * плюс долито між ними, — спалено. Такі заправки дають точний рівень і точну витрату.
+ *
  * Лічильник може обнулятися (наприклад, рахує 0–999,9 км, а потім знову з нуля).
  * Тоді пробіг між двома показниками рахується з урахуванням переходу через нуль,
  * а між сусідніми заправками має бути менше одного повного оберту лічильника.
@@ -37,8 +41,8 @@ object FuelCalculator {
         val rollover = settings.odometerRolloverKm.coerceAtLeast(0.0)
         val sorted = sortChronologically(refuels, rollover)
         val steps = stepDistances(sorted, rollover)
-        val intervals = intervals(sorted, steps)
-        val (average, source) = chooseAverage(sorted, steps, intervals, settings.manualConsumption)
+        val intervals = intervals(sorted, steps, capacity)
+        val (average, source) = chooseAverage(sorted, steps, intervals, settings)
         return FuelStats(
             capacityLiters = capacity,
             odometerRolloverKm = rollover,
@@ -50,6 +54,7 @@ object FuelCalculator {
             lastIntervalConsumption = intervals.lastOrNull()?.litersPer100Km,
             averageConsumption = average,
             consumptionSource = source,
+            measuredConsumption = averageConsumption(intervals) ?: allRefuelsConsumption(sorted, steps),
             fuelAfterLastRefuel = fuelAfterLastRefuel(
                 sorted,
                 steps,
@@ -63,8 +68,9 @@ object FuelCalculator {
     const val MIN_REFUELS_FOR_ALL_REFUELS = 3
 
     /**
-     * Середня витрата за пріоритетом:
-     * 1) «від повного до повного», якщо є хоча б один такий інтервал;
+     * Середня витрата. Якщо в налаштуваннях обрано задану норму ([ConsumptionMode.MANUAL]) —
+     * завжди вона. Інакше за пріоритетом:
+     * 1) точні інтервали (повний / порожній бак), якщо є хоча б один;
      * 2) приблизно за всіма заправками, якщо їх щонайменше [MIN_REFUELS_FOR_ALL_REFUELS];
      * 3) норма з налаштувань, якщо задана.
      */
@@ -72,8 +78,12 @@ object FuelCalculator {
         sorted: List<Refuel>,
         steps: List<Double>,
         intervals: List<ConsumptionInterval>,
-        manualConsumption: Double,
+        settings: TankSettings,
     ): Pair<Double?, ConsumptionSource?> {
+        val manualConsumption = settings.manualConsumption
+        if (settings.consumptionMode == ConsumptionMode.MANUAL && manualConsumption > 0.0) {
+            return manualConsumption to ConsumptionSource.FIXED
+        }
         averageConsumption(intervals)?.let { return it to ConsumptionSource.FULL_TO_FULL }
         allRefuelsConsumption(sorted, steps)?.let { return it to ConsumptionSource.ALL_REFUELS }
         if (manualConsumption > 0.0) return manualConsumption to ConsumptionSource.MANUAL
@@ -99,24 +109,42 @@ object FuelCalculator {
             else distanceKm(sorted[i - 1].odometerKm, sorted[i].odometerKm, rollover).coerceAtLeast(0.0)
         }
 
-    /** Інтервали між послідовними заправками до повного (відсортований список). */
-    private fun intervals(sorted: List<Refuel>, steps: List<Double>): List<ConsumptionInterval> {
+    /**
+     * Рівень у баку одразу після заправки, якщо його відомо точно:
+     * до повного — об'єм бака, з порожнього бака — залиті літри. Інакше null.
+     */
+    fun knownLevelAfter(refuel: Refuel, capacityLiters: Double): Double? = when {
+        refuel.fullTank -> capacityLiters
+        refuel.fromEmpty -> refuel.liters.coerceIn(0.0, capacityLiters)
+        else -> null
+    }
+
+    /**
+     * Точні інтервали між послідовними заправками з відомим рівнем (відсортований список).
+     * Спалено = рівень після початкової + долито між ними (включно з кінцевою) − рівень після кінцевої.
+     * Для «повний → повний» це просто сума залитих літрів, як і раніше.
+     */
+    private fun intervals(sorted: List<Refuel>, steps: List<Double>, capacity: Double): List<ConsumptionInterval> {
         val result = mutableListOf<ConsumptionInterval>()
-        var started = false
+        var startLevel: Double? = null
         var liters = 0.0
         var distance = 0.0
         for ((i, refuel) in sorted.withIndex()) {
-            if (!started) {
-                if (refuel.fullTank) started = true
+            val known = knownLevelAfter(refuel, capacity)
+            if (startLevel == null) {
+                startLevel = known
                 continue
             }
             liters += refuel.liters
             distance += steps[i]
-            if (refuel.fullTank) {
-                if (distance > 0.0) {
-                    result += ConsumptionInterval(endRefuelId = refuel.id, distanceKm = distance, liters = liters)
+            if (known != null) {
+                val burned = startLevel + liters - known
+                // burned <= 0 — суперечливі дані (наприклад, позначено «з порожнього», а бак насправді не був порожній).
+                if (distance > 0.0 && burned > 0.0) {
+                    result += ConsumptionInterval(endRefuelId = refuel.id, distanceKm = distance, liters = burned)
                 }
-                // Бак знову повний — новий інтервал починається звідси.
+                // Рівень знову відомий — новий інтервал починається звідси.
+                startLevel = known
                 liters = 0.0
                 distance = 0.0
             }
@@ -134,8 +162,9 @@ object FuelCalculator {
     /**
      * Залишок у баку одразу після останньої заправки.
      *
-     * Відлік іде від останньої заправки до повного (бак = об'єм), а якщо таких не було —
-     * від початкового залишку на момент першої заправки. Між заправками пальне
+     * Відлік іде від останньої заправки з відомим рівнем: до повного (бак = об'єм) або
+     * з порожнього бака (бак = залиті літри). Якщо таких не було — від початкового залишку
+     * на момент першої заправки. Між заправками пальне
      * списується за середньою витратою. Результат завжди в межах [0; об'єм бака].
      * null — якщо між заправками були пробіги, а середньої витрати ще немає.
      */
@@ -147,13 +176,13 @@ object FuelCalculator {
     ): Double? {
         if (sorted.isEmpty()) return null
         val capacity = settings.capacityLiters
-        val lastFullIndex = sorted.indexOfLast { it.fullTank }
+        val lastKnownIndex = sorted.indexOfLast { knownLevelAfter(it, capacity) != null }
 
         var level: Double
         val startIndex: Int
-        if (lastFullIndex >= 0) {
-            level = capacity
-            startIndex = lastFullIndex + 1
+        if (lastKnownIndex >= 0) {
+            level = knownLevelAfter(sorted[lastKnownIndex], capacity)!!
+            startIndex = lastKnownIndex + 1
         } else {
             level = (settings.initialFuelLiters + sorted.first().liters).coerceIn(0.0, capacity)
             startIndex = 1

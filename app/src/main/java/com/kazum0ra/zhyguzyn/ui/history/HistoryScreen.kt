@@ -142,7 +142,10 @@ private fun RefuelItem(refuel: Refuel, consumption: Double?, onEdit: () -> Unit,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
             )
-            val tank = stringResource(if (refuel.fullTank) R.string.history_full else R.string.history_partial)
+            val tank = listOfNotNull(
+                stringResource(if (refuel.fullTank) R.string.history_full else R.string.history_partial),
+                if (refuel.fromEmpty) stringResource(R.string.history_from_empty) else null,
+            ).joinToString(" · ")
             val text = consumption
                 ?.let { "$tank · ${stringResource(R.string.history_consumption, Format.consumption(it))}" }
                 ?: tank

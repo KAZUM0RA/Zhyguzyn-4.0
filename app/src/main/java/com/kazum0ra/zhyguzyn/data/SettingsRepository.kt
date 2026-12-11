@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.kazum0ra.zhyguzyn.domain.ConsumptionMode
 import com.kazum0ra.zhyguzyn.domain.TankSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -23,6 +25,7 @@ class SettingsRepository(context: Context) {
         val INITIAL_FUEL = doublePreferencesKey("initial_fuel_liters")
         val ODOMETER_ROLLOVER = doublePreferencesKey("odometer_rollover_km")
         val MANUAL_CONSUMPTION = doublePreferencesKey("manual_consumption_l100")
+        val CONSUMPTION_MODE = stringPreferencesKey("consumption_mode")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check_millis")
     }
 
@@ -32,6 +35,9 @@ class SettingsRepository(context: Context) {
             initialFuelLiters = prefs[Keys.INITIAL_FUEL] ?: TankSettings.DEFAULT.initialFuelLiters,
             odometerRolloverKm = prefs[Keys.ODOMETER_ROLLOVER] ?: TankSettings.DEFAULT.odometerRolloverKm,
             manualConsumption = prefs[Keys.MANUAL_CONSUMPTION] ?: TankSettings.DEFAULT.manualConsumption,
+            consumptionMode = prefs[Keys.CONSUMPTION_MODE]
+                ?.let { name -> ConsumptionMode.entries.firstOrNull { it.name == name } }
+                ?: TankSettings.DEFAULT.consumptionMode,
         )
     }
 
@@ -41,6 +47,7 @@ class SettingsRepository(context: Context) {
             prefs[Keys.INITIAL_FUEL] = settings.initialFuelLiters
             prefs[Keys.ODOMETER_ROLLOVER] = settings.odometerRolloverKm
             prefs[Keys.MANUAL_CONSUMPTION] = settings.manualConsumption
+            prefs[Keys.CONSUMPTION_MODE] = settings.consumptionMode.name
         }
     }
 

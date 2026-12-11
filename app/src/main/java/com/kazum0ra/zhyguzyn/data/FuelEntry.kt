@@ -14,6 +14,8 @@ data class FuelEntry(
     @ColumnInfo(name = "odometer_km") val odometerKm: Double,
     @ColumnInfo(name = "liters") val liters: Double,
     @ColumnInfo(name = "full_tank") val fullTank: Boolean,
+    /** Заправка з порожнього бака (див. [Refuel.fromEmpty]). Додано у версії БД 2. */
+    @ColumnInfo(name = "from_empty", defaultValue = "0") val fromEmpty: Boolean = false,
 )
 
 fun FuelEntry.toDomain() = Refuel(
@@ -22,6 +24,7 @@ fun FuelEntry.toDomain() = Refuel(
     odometerKm = odometerKm,
     liters = liters,
     fullTank = fullTank,
+    fromEmpty = fromEmpty,
 )
 
 fun Refuel.toEntity() = FuelEntry(
@@ -30,4 +33,5 @@ fun Refuel.toEntity() = FuelEntry(
     odometerKm = odometerKm,
     liters = liters,
     fullTank = fullTank,
+    fromEmpty = fromEmpty,
 )

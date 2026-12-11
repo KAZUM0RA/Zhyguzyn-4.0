@@ -30,10 +30,11 @@
     <string name="home_add">⛽ Залили пальне</string>
     <string name="home_estimate">📏 Прикинути</string>
     <string name="home_no_entries">Ще немає жодної заправки. Натисніть «Залили пальне», щоб додати першу.</string>
-    <string name="home_not_enough_data">Для розрахунку витрати потрібні дві заправки «до повного бака» або щонайменше три будь-які заправки. Поки даних замало, можна вказати свою норму витрати в налаштуваннях.</string>
-    <string name="home_source_full">від повного до повного</string>
+    <string name="home_not_enough_data">Для розрахунку витрати потрібні дві заправки «до повного» чи «з порожнього бака» або щонайменше три будь-які заправки. Поки даних замало, можна вказати свою норму витрати в налаштуваннях.</string>
+    <string name="home_source_full">точно, за повним/порожнім баком</string>
     <string name="home_source_all">приблизно, за всіма заправками</string>
     <string name="home_source_manual">з налаштувань</string>
+    <string name="home_source_fixed">задана вручну</string>
     <string name="home_estimate_note">Оцінка на момент заправки %1$s (%2$s км). Скільки зараз — натисніть «Прикинути».</string>
 
     <!-- Нижнє меню -->
@@ -51,8 +52,9 @@
     <string name="stats_avg">Середній розхід</string>
     <string name="stats_best">Найменший розхід</string>
     <string name="stats_worst">Найбільший розхід</string>
-    <string name="stats_intervals">Від повного бака до повного</string>
-    <string name="stats_intervals_empty">Поки немає жодного інтервалу «від повного до повного». Позначайте «Повний бак», коли заправляєтесь до відсічки.</string>
+    <string name="stats_measured">За заправками</string>
+    <string name="stats_intervals">Точні інтервали (повний / порожній бак)</string>
+    <string name="stats_intervals_empty">Поки немає жодного точного інтервалу. Позначайте «Повний бак», коли заправляєтесь до відсічки, або «З порожнього бака», якщо пальне скінчилося зовсім.</string>
     <string name="stats_interval_title">до %1$s</string>
     <string name="stats_interval_details">%1$s км · %2$s л</string>
 
@@ -63,6 +65,8 @@
     <string name="entry_liters">Залито пального, л</string>
     <string name="entry_full_tank">Повний бак</string>
     <string name="entry_full_tank_hint">Заправили «до відсічки»</string>
+    <string name="entry_from_empty">З порожнього бака</string>
+    <string name="entry_from_empty_hint">Пальне скінчилося зовсім (машина заглохла). Залишок і витрата перерахуються точно.</string>
     <string name="entry_date">Дата</string>
     <string name="entry_last_odometer">Попередня заправка: %1$s км</string>
     <string name="entry_delete_confirm_title">Видалити заправку?</string>
@@ -75,6 +79,7 @@
     <string name="history_item_title">%1$s км · %2$s л</string>
     <string name="history_full">повний бак</string>
     <string name="history_partial">неповний</string>
+    <string name="history_from_empty">з порожнього бака</string>
     <string name="history_consumption">%1$s л/100 км</string>
     <string name="history_delete_confirm_text">%1$s, %2$s км, %3$s л. Статистику буде перераховано.</string>
 
@@ -98,6 +103,13 @@
     <string name="settings_initial">Початковий залишок, л</string>
     <string name="settings_manual_consumption">Норма витрати, л/100 км</string>
     <string name="settings_manual_consumption_hint">Використовується, поки заправок замало для розрахунку. Порожньо — не використовувати.</string>
+    <string name="settings_manual_consumption_fixed_hint">Ця норма використовується завжди — для залишку, запасу ходу і прикидки.</string>
+    <string name="settings_consumption">Розхід пального</string>
+    <string name="settings_mode_auto">Рахувати автоматично</string>
+    <string name="settings_mode_auto_hint">За вашими заправками. Поки даних замало — береться норма нижче.</string>
+    <string name="settings_mode_auto_value">За вашими заправками зараз виходить %1$s %2$s.</string>
+    <string name="settings_mode_manual">Задана норма</string>
+    <string name="settings_mode_manual_hint">Завжди рахувати за нормою, вказаною нижче.</string>
     <string name="settings_rollover">Лічильник обнуляється після, км</string>
     <string name="settings_rollover_hint">Наприклад, 1000 — якщо лічильник рахує до 999,9 і починає з нуля. 0 — якщо не обнуляється.</string>
     <string name="settings_initial_hint">Скільки пального було в баку перед першою записаною заправкою</string>
