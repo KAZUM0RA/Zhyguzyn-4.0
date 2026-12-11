@@ -13,8 +13,20 @@ class FuelCalculatorTest {
     private val start = LocalDate.of(2026, 1, 1)
     private var nextId = 1L
 
-    private fun refuel(odometer: Double, liters: Double, full: Boolean = true, day: Long = nextId) =
-        Refuel(id = nextId++, date = start.plusDays(day), odometerKm = odometer, liters = liters, fullTank = full)
+    private fun refuel(
+        odometer: Double,
+        liters: Double,
+        full: Boolean = true,
+        day: Long = nextId,
+        empty: Boolean = false,
+    ) = Refuel(
+        id = nextId++,
+        date = start.plusDays(day),
+        odometerKm = odometer,
+        liters = liters,
+        fullTank = full,
+        fromEmpty = empty,
+    )
 
     private fun assertClose(expected: Double, actual: Double?, delta: Double = 1e-6) {
         requireNotNull(actual) { "Очікували $expected, отримали null" }
@@ -477,5 +489,147 @@ class FuelCalculatorTest {
         ) as Estimate.Ok
         assertEquals(400.0, wrapped.emptyAtOdometer!!.km, 1e-9)
         assertEquals(1, wrapped.emptyAtOdometer.resets)
+    }
+
+    // --- Заправка з порожнього бака ---
+
+    @Test
+    fun `car stalled although app expected fuel left - refuel from empty fixes the level`() {
+        val history = listOf(
+            refuel(0.0, 50.0, full = true),
+            refuel(500.0, 40.0, full = true), // 8 л/100
+        )
+        // Після 560 км застосунок думав би, що лишилось 50 − 44,8 = 5,2 л…
+        val before = FuelCalculator.estimateByDistance(FuelCalculator.calculate(history, tank), 560.0) as Estimate.Ok
+        assertClose(5.2, before.fuelLeftLiters)
+
+        // …але машина заглохла. Заливаємо 30 л «з порожнього бака».
+        val stats = FuelCalculator.calculate(history + refuel(1_060.0, 30.0, full = false, empty = true), tank)
+        // Рівень точно відомий — лише залите.
+        assertClose(30.0, stats.fuelAfterLastRefuel)
+        // Повний → порожній: спалено весь бак (50 л) за 560 км.
+        assertClose(50.0 / 560.0 * 100.0, stats.lastIntervalConsumption)
+        assertEquals(ConsumptionSource.FULL_TO_FULL, stats.consumptionSource)
+        // Середня: (40 + 50) / (500 + 560) × 100 — тепер більша, ніж 8.
+        assertClose(90.0 / 1_060.0 * 100.0, stats.averageConsumption)
+    }
+
+    @Test
+    fun `partial refuels between full and empty are burned too`() {
+        val stats = FuelCalculator.calculate(
+            listOf(
+                refuel(0.0, 45.0, full = true),
+                refuel(300.0, 10.0, full = false),
+                refuel(800.0, 25.0, full = false, empty = true),
+            ),
+            tank,
+        )
+        // 50 + 10 = 60 л за 800 км
+        assertClose(7.5, stats.averageConsumption)
+        assertClose(25.0, stats.fuelAfterLastRefuel)
+    }
+
+    @Test
+    fun `empty to full interval`() {
+        val stats = FuelCalculator.calculate(
+            listOf(
+                refuel(0.0, 30.0, full = false, empty = true),
+                refuel(500.0, 48.0, full = true),
+            ),
+            tank,
+        )
+        // Після першої — 30 л, після другої — 50 л: спалено 30 + 48 − 50 = 28 л за 500 км
+        assertClose(5.6, stats.averageConsumption)
+        assertClose(50.0, stats.fuelAfterLastRefuel)
+    }
+
+    @Test
+    fun `empty to empty interval`() {
+        val stats = FuelCalculator.calculate(
+            listOf(
+                refuel(0.0, 40.0, full = false, empty = true),
+                refuel(200.0, 5.0, full = false),
+                refuel(700.0, 35.0, full = false, empty = true),
+            ),
+            tank,
+        )
+        // 40 + 5 спалено за 700 км
+        assertClose(45.0 / 700.0 * 100.0, stats.averageConsumption)
+        assertClose(35.0, stats.fuelAfterLastRefuel)
+    }
+
+    @Test
+    fun `from empty to full tank gives full tank`() {
+        val stats = FuelCalculator.calculate(
+            listOf(
+                refuel(0.0, 50.0, full = true),
+                refuel(600.0, 50.0, full = true, empty = true),
+            ),
+            tank,
+        )
+        assertClose(50.0 / 600.0 * 100.0, stats.averageConsumption)
+        assertClose(50.0, stats.fuelAfterLastRefuel)
+    }
+
+    @Test
+    fun `contradictory from-empty refuel gives no interval`() {
+        val stats = FuelCalculator.calculate(
+            listOf(
+                refuel(0.0, 10.0, full = false, empty = true),
+                refuel(100.0, 5.0, full = true), // 10 + 5 − 50 < 0
+            ),
+            tank,
+        )
+        assertTrue(stats.intervals.isEmpty())
+        assertClose(50.0, stats.fuelAfterLastRefuel)
+    }
+
+    @Test
+    fun `from empty ignores initial fuel setting`() {
+        val stats = FuelCalculator.calculate(
+            listOf(refuel(1_000.0, 20.0, full = false, empty = true)),
+            tank.copy(initialFuelLiters = 25.0),
+        )
+        assertClose(20.0, stats.fuelAfterLastRefuel)
+    }
+
+    // --- Режим витрати: автоматично або задана норма ---
+
+    @Test
+    fun `fixed consumption mode overrides calculated average`() {
+        val stats = FuelCalculator.calculate(
+            listOf(refuel(10_000.0, 40.0), refuel(10_500.0, 35.0)), // 7 л/100
+            tank.copy(manualConsumption = 9.0, consumptionMode = ConsumptionMode.MANUAL),
+        )
+        assertEquals(ConsumptionSource.FIXED, stats.consumptionSource)
+        assertClose(9.0, stats.averageConsumption)
+        assertClose(7.0, stats.measuredConsumption)
+        assertClose(50.0 / 9.0 * 100.0, stats.rangeKm)
+        val estimate = FuelCalculator.estimateByDistance(stats, 100.0) as Estimate.Ok
+        assertClose(41.0, estimate.fuelLeftLiters)
+    }
+
+    @Test
+    fun `fixed consumption is also used for fuel between refuels`() {
+        val stats = FuelCalculator.calculate(
+            listOf(
+                refuel(0.0, 50.0, full = true),
+                refuel(500.0, 40.0, full = true), // 8 л/100 за заправками
+                refuel(800.0, 10.0, full = false),
+            ),
+            tank.copy(manualConsumption = 10.0, consumptionMode = ConsumptionMode.MANUAL),
+        )
+        // 50 − 300 × 10 / 100 + 10 = 30
+        assertClose(30.0, stats.fuelAfterLastRefuel)
+    }
+
+    @Test
+    fun `fixed mode without norm falls back to automatic`() {
+        val stats = FuelCalculator.calculate(
+            listOf(refuel(10_000.0, 40.0), refuel(10_500.0, 35.0)),
+            tank.copy(manualConsumption = 0.0, consumptionMode = ConsumptionMode.MANUAL),
+        )
+        assertEquals(ConsumptionSource.FULL_TO_FULL, stats.consumptionSource)
+        assertClose(7.0, stats.averageConsumption)
     }
 }

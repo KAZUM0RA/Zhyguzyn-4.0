@@ -108,9 +108,18 @@ private fun SummaryCard(overview: FuelOverview) {
                     ConsumptionSource.FULL_TO_FULL -> stringResource(R.string.home_source_full)
                     ConsumptionSource.ALL_REFUELS -> stringResource(R.string.home_source_all)
                     ConsumptionSource.MANUAL -> stringResource(R.string.home_source_manual)
+                    ConsumptionSource.FIXED -> stringResource(R.string.home_source_fixed)
                     null -> null
                 },
                 modifier = Modifier.weight(1f),
+            )
+        }
+        val measured = stats.measuredConsumption
+        if (stats.consumptionSource == ConsumptionSource.FIXED && measured != null) {
+            ValueColumn(
+                label = stringResource(R.string.stats_measured),
+                value = "${Format.consumption(measured)} $unitL100",
+                modifier = Modifier.padding(top = 16.dp),
             )
         }
         val best = stats.intervals.minByOrNull { it.litersPer100Km }

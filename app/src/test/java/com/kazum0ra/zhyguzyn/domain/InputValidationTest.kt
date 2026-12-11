@@ -225,6 +225,22 @@ class InputValidationTest {
     }
 
     @Test
+    fun `fixed consumption mode requires a norm`() {
+        assertEquals(
+            SettingsValidator.Result.Valid(TankSettings(40.0, 5.0, 1000.0, 7.0, ConsumptionMode.MANUAL)),
+            SettingsValidator.validate("40", "5", "1000", "7", ConsumptionMode.MANUAL),
+        )
+        assertEquals(
+            SettingsValidator.Result.Invalid(null, null, null, InputError.EMPTY),
+            SettingsValidator.validate("40", "5", "1000", "", ConsumptionMode.MANUAL),
+        )
+        assertEquals(
+            SettingsValidator.Result.Invalid(null, null, null, InputError.MUST_BE_POSITIVE),
+            SettingsValidator.validate("40", "5", "1000", "0", ConsumptionMode.MANUAL),
+        )
+    }
+
+    @Test
     fun `invalid settings`() {
         assertEquals(
             SettingsValidator.Result.Invalid(InputError.MUST_BE_POSITIVE, null),

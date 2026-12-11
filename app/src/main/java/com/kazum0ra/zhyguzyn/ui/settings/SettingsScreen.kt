@@ -1,5 +1,6 @@
 package com.kazum0ra.zhyguzyn.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -38,6 +40,7 @@ import androidx.lifecycle.viewModelScope
 import com.kazum0ra.zhyguzyn.AppContainer
 import com.kazum0ra.zhyguzyn.GITHUB_REPOSITORY
 import com.kazum0ra.zhyguzyn.R
+import com.kazum0ra.zhyguzyn.domain.ConsumptionMode
 import com.kazum0ra.zhyguzyn.domain.InputError
 import com.kazum0ra.zhyguzyn.domain.SettingsValidator
 import com.kazum0ra.zhyguzyn.ui.components.AppCard
@@ -72,6 +75,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         private set
     var manualConsumptionError by mutableStateOf<InputError?>(null)
         private set
+    var consumptionMode by mutableStateOf(ConsumptionMode.AUTO)
+        private set
+    /** Витрата, розрахована за заправками, — підказка при виборі режиму. */
+    var measuredConsumption by mutableStateOf<Double?>(null)
+        private set
     /** Лічильник успішних збережень — для показу повідомлення. */
     var savedCount by mutableStateOf(0)
         private set
@@ -83,8 +91,17 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             initial = Format.editable(settings.initialFuelLiters)
             rollover = Format.editable(settings.odometerRolloverKm)
             manualConsumption = settings.manualConsumption.takeIf { it > 0.0 }?.let(Format::editable).orEmpty()
+            consumptionMode = settings.consumptionMode
             loading = false
         }
+        viewModelScope.launch {
+            container.overview.collect { measuredConsumption = it.stats.measuredConsumption }
+        }
+    }
+
+    fun onConsumptionModeChange(value: ConsumptionMode) {
+        consumptionMode = value
+        manualConsumptionError = null
     }
 
     fun onCapacityChange(value: String) {
@@ -108,7 +125,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun save() {
-        when (val result = SettingsValidator.validate(capacity, initial, rollover, manualConsumption)) {
+        when (val result = SettingsValidator.validate(capacity, initial, rollover, manualConsumption, consumptionMode)) {
             is SettingsValidator.Result.Invalid -> {
                 capacityError = result.capacityError
                 initialError = result.initialError
@@ -177,24 +194,76 @@ fun SettingsScreen() {
                     supportingText = stringResource(R.string.settings_rollover_hint),
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+
+            AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(stringResource(R.string.settings_consumption))
+                ModeOption(
+                    title = stringResource(R.string.settings_mode_auto),
+                    hint = viewModel.measuredConsumption
+                        ?.let {
+                            stringResource(
+                                R.string.settings_mode_auto_value,
+                                Format.consumption(it),
+                                stringResource(R.string.unit_l100),
+                            )
+                        }
+                        ?: stringResource(R.string.settings_mode_auto_hint),
+                    selected = viewModel.consumptionMode == ConsumptionMode.AUTO,
+                    onSelect = { viewModel.onConsumptionModeChange(ConsumptionMode.AUTO) },
+                )
+                ModeOption(
+                    title = stringResource(R.string.settings_mode_manual),
+                    hint = stringResource(R.string.settings_mode_manual_hint),
+                    selected = viewModel.consumptionMode == ConsumptionMode.MANUAL,
+                    onSelect = { viewModel.onConsumptionModeChange(ConsumptionMode.MANUAL) },
+                )
                 NumberField(
                     value = viewModel.manualConsumption,
                     onValueChange = viewModel::onManualConsumptionChange,
                     label = stringResource(R.string.settings_manual_consumption),
                     error = viewModel.manualConsumptionError?.message(),
-                    supportingText = stringResource(R.string.settings_manual_consumption_hint),
+                    supportingText = stringResource(
+                        if (viewModel.consumptionMode == ConsumptionMode.MANUAL) {
+                            R.string.settings_manual_consumption_fixed_hint
+                        } else {
+                            R.string.settings_manual_consumption_hint
+                        },
+                    ),
                     imeAction = ImeAction.Done,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(onClick = viewModel::save, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Text(stringResource(R.string.save))
-                }
+            }
+
+            Button(onClick = viewModel::save, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.save))
             }
 
             AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(R.string.settings_updates))
                 UpdateSection(viewModel)
             }
+        }
+    }
+}
+
+@Composable
+private fun ModeOption(title: String, hint: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

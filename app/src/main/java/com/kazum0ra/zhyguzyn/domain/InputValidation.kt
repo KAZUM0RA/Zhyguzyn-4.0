@@ -167,12 +167,16 @@ object SettingsValidator {
     /** Максимальна норма витрати, л/100 км. */
     const val MAX_MANUAL_CONSUMPTION = 100.0
 
-    /** @param manualConsumptionText норма витрати, л/100 км; порожньо або 0 — не задано. */
+    /**
+     * @param manualConsumptionText норма витрати, л/100 км; порожньо або 0 — не задано.
+     * @param consumptionMode якщо [ConsumptionMode.MANUAL], норма обов'язкова і має бути більше 0.
+     */
     fun validate(
         capacityText: String,
         initialText: String,
         rolloverText: String = "",
         manualConsumptionText: String = "",
+        consumptionMode: ConsumptionMode = ConsumptionMode.AUTO,
     ): Result {
         var capacityError: InputError? = null
         var capacity = 0.0
@@ -224,9 +228,12 @@ object SettingsValidator {
                 }
             }
         }
+        if (consumptionMode == ConsumptionMode.MANUAL && manualError == null && manual <= 0.0) {
+            manualError = if (manualConsumptionText.isBlank()) InputError.EMPTY else InputError.MUST_BE_POSITIVE
+        }
 
         return if (capacityError == null && initialError == null && rolloverError == null && manualError == null) {
-            Result.Valid(TankSettings(capacity, initial, rollover, manual))
+            Result.Valid(TankSettings(capacity, initial, rollover, manual, consumptionMode))
         } else {
             Result.Invalid(capacityError, initialError, rolloverError, manualError)
         }

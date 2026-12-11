@@ -111,7 +111,10 @@ private fun LastRefuelCard(last: Refuel?) {
                 R.string.home_last_refuel_details,
                 Format.km(last.odometerKm),
                 Format.liters(last.liters),
-                stringResource(if (last.fullTank) R.string.history_full else R.string.history_partial),
+                listOfNotNull(
+                    stringResource(if (last.fullTank) R.string.history_full else R.string.history_partial),
+                    if (last.fromEmpty) stringResource(R.string.history_from_empty) else null,
+                ).joinToString(" · "),
             ),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(top = 4.dp),
@@ -176,6 +179,7 @@ private fun FuelCard(overview: FuelOverview) {
                         ConsumptionSource.FULL_TO_FULL -> stringResource(R.string.home_source_full)
                         ConsumptionSource.ALL_REFUELS -> stringResource(R.string.home_source_all)
                         ConsumptionSource.MANUAL -> stringResource(R.string.home_source_manual)
+                        ConsumptionSource.FIXED -> stringResource(R.string.home_source_fixed)
                         null -> null
                     },
                     modifier = Modifier.weight(1f),
